@@ -10,7 +10,7 @@ alongside it. Two things make that smooth, and one thing to avoid.
 
 ## Watch edits happen live
 
-In live mode, the assistant opens the document in a window on your screen. As it
+The assistant opens the document in a window on your screen. As it
 works, you see every change appear instantly — text, tables, slides, all of it.
 You can type in that same window yourself, and the assistant sees what you add
 right away too.
@@ -31,3 +31,10 @@ It also won't close a document with unsaved changes without you saying so, so
 nothing you've typed gets thrown away by accident.
 
 This works the same for documents, spreadsheets, and presentations.
+
+## Turning the window off
+
+The window appears by default whenever your computer has a screen to show it on.
+If you'd rather the assistant work quietly in the background, set
+`LIBRE_MCP_LIVE=0` where you connect libre-mcp to your client. On a machine with
+no screen (a server, a remote session), it already works in the background.

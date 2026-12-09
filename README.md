@@ -116,12 +116,14 @@ documents (letterheads, reports, one-pagers). Full arguments: the
 
 ### Live editing & concurrency
 
-The server drives **one** headless/visible LibreOffice in an isolated profile —
+The server drives **one** LibreOffice in an isolated profile (in a visible
+window when a display is available, headless otherwise; set `LIBRE_MCP_LIVE=0`
+to always run headless) —
 its own process, separate from your everyday LibreOffice. That has two
 consequences worth knowing:
 
-- **To watch edits live, edit the window the server opens** (live mode,
-  `show: true`) — it shares the server's document model, so you and the agent see
+- **To watch edits live, edit the window the server opens** (live mode, the
+  default on a desktop) — it shares the server's document model, so you and the agent see
   each other's changes instantly. Opening the *same file* in your own LibreOffice
   gives you a **separate** in-memory copy; the two processes can't see each
   other's unsaved edits (local LibreOffice has no real-time co-editing — that's a

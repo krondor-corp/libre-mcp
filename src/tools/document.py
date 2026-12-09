@@ -17,9 +17,9 @@ def register(mcp: FastMCP) -> None:
         kind: one of "writer", "calc", "impress", "draw". Returns {doc_id, kind};
         pass doc_id to subsequent tools.
 
-        show: in live mode, whether to open it in a visible window so edits are
-        watchable. Defaults to the server's live setting; pass false to build it
-        off-screen, true to pop it up. (No effect on a headless server.)
+        show: whether to open it in a visible window so edits are watchable.
+        Defaults to the server's live setting (on when a display is available);
+        pass false to build it off-screen. (No effect on a headless server.)
         """
         return await get_session().call("create_document", kind=kind, show=show)
 
@@ -27,9 +27,9 @@ def register(mcp: FastMCP) -> None:
     async def open_document(path: str, show: bool | None = None) -> dict:
         """Open an existing document from an absolute filesystem path.
 
-        Returns {doc_id, kind, path}. `show` (live mode) opens it in a visible
-        window (true) or edits it off-screen (false); defaults to the server's
-        live setting.
+        Returns {doc_id, kind, path}. `show` opens it in a visible window (true)
+        or edits it off-screen (false); defaults to the server's live setting
+        (on when a display is available; no effect on a headless server).
         """
         return await get_session().call("open_document", path=path, show=show)
 

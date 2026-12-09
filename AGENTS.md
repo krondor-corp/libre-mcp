@@ -5,12 +5,14 @@ Guidance for AI agents working in this repository. Human contributors: see
 
 ## Project
 
-libre-mcp is a stdio MCP server that controls a headless LibreOffice (Writer,
-Calc, Impress) over UNO. Three processes:
+libre-mcp is a stdio MCP server that controls its own LibreOffice (Writer,
+Calc, Impress) over UNO — in a visible window when a display is available (live
+mode, the default), headless otherwise. Three processes:
 
 - the MCP server (`src/`, Python ≥3.12 + the `mcp` SDK) — owns the stdio channel,
   defines tools, and supervises the others;
-- a headless `soffice` (unique named pipe + isolated profile);
+- a `soffice` it launches (unique named pipe + isolated profile; visible in
+  live mode, headless otherwise);
 - a stdlib-only UNO worker (`src/office/uno_worker.py`) that runs under
   LibreOffice's own Python and does the actual document work.
 
@@ -21,11 +23,12 @@ impress), each backed by an `op_*` method in `uno_worker.py`.
 
 You need **LibreOffice installed** to develop (the live tests drive it). The
 committed `.mcp.json` registers two servers: **`libre`** (the installed
-`libre-mcp` binary, stable, headless) and **`libre-dev`**
+`libre-mcp` binary, stable) and **`libre-dev`**
 (`./bin/run.sh --dev --live`, run from source with hot-reload and a **visible**
-LibreOffice window so edits are watchable — use this while developing). The
-`--dev` and `--live` flags are independent (`--live` needs a display); the dev
-server just turns both on.
+LibreOffice window so edits are watchable — use this while developing). Live
+mode is the default whenever a display is available (`LIBRE_MCP_LIVE=0` or
+`--headless` turns it off; `--live` forces it on); `--dev` is independent of it.
+The test suite pins itself to headless (`tests/conftest.py`).
 
 ```bash
 make sync          # install dev deps (uv)
