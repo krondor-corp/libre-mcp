@@ -1,4 +1,4 @@
-"""Supervise a headless soffice process listening for UNO connections.
+"""Supervise a soffice process (headless, or visible in live mode) listening for UNO connections.
 
 Each instance gets an isolated UserInstallation profile and a UNIQUE named pipe.
 Named pipes (rather than TCP ports) make concurrent instances collision-proof:

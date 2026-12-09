@@ -4,6 +4,7 @@ Plain class in the house style (cf. krondor-corp/generic py-app config.py).
 """
 
 import os
+import sys
 from enum import Enum as PyEnum
 
 
@@ -32,6 +33,19 @@ def _bool(field: str, default: bool) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _has_display() -> bool:
+    """Best-effort guess at whether a LibreOffice window could appear on screen.
+
+    Decides the live-mode default. Linux/BSD need an X11 or Wayland display;
+    macOS and Windows always have a window server locally, so there we only
+    rule out a remote (SSH) shell, where a window would open on a screen nobody
+    is watching (or fail outright).
+    """
+    if sys.platform in ("darwin", "win32"):
+        return not (os.getenv("SSH_CONNECTION") or os.getenv("SSH_TTY"))
+    return bool(os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
+
+
 class Config:
     # explicit overrides for the LibreOffice install (auto-discovered if unset)
     soffice_path: str | None
@@ -51,7 +65,8 @@ class Config:
     debug: bool
 
     # live mode — run a VISIBLE LibreOffice window and show documents in it, so
-    # edits are watchable in real time (local demo; not for the shipped server)
+    # edits are watchable in real time. On by default when a display is
+    # available; LIBRE_MCP_LIVE=0 forces headless, =1 forces a window.
     live: bool
 
     def __str__(self) -> str:
@@ -78,4 +93,4 @@ class Config:
 
         self.debug = self.log_level == "DEBUG"
 
-        self.live = _bool("LIBRE_MCP_LIVE", False)
+        self.live = _bool("LIBRE_MCP_LIVE", _has_display())

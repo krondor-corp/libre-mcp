@@ -1,6 +1,6 @@
 # libre-mcp
 
-> A stdio MCP server that controls a headless LibreOffice over UNO. Use it to
+> A stdio MCP server that controls its own LibreOffice over UNO. Use it to
 > build and export real office deliverables — Writer documents, Calc
 > spreadsheets, and Impress presentations — then save them as PDF, DOCX, XLSX,
 > PPTX, and more. This file is the minimal guide an agent needs to use it.
@@ -155,8 +155,9 @@ The server drives ONE LibreOffice instance in an isolated profile (its own
 process). This shapes how live editing and conflict-handling work — for every
 document kind (Writer/Calc/Impress/Draw):
 
-- **One shared window for live editing.** In live mode (`show: true`) the server
-  opens a visible window backed by the *same* document model you're editing
+- **One shared window for live editing.** When a display is available (the
+  default; `LIBRE_MCP_LIVE=0` forces headless, `show: false` hides one document)
+  the server opens a visible window backed by the *same* document model you're editing
   through tools — a human watching that window sees your edits instantly, and you
   see theirs. A file opened separately in another LibreOffice is a distinct
   in-memory copy: the two processes share nothing until one saves to disk and the

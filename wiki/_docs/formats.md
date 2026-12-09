@@ -13,9 +13,9 @@ What libre-mcp can do with each file format, by area. Legend: **✓** supported 
 - **Create** — make a new document and `export_document` it to this format.
 - **Edit** — open an existing file and change it with the area's tools, then save.
 
-> **Headless & live apply to everything.** Every operation runs **headless** by
-> default; with the dev `--live` flag the same document opens in a **visible**
-> LibreOffice window. They're properties of the engine, not the format, so they're
+> **Live & headless apply to everything.** On a computer with a screen, every
+> document opens in a **visible** LibreOffice window by default; without one (or
+> with `LIBRE_MCP_LIVE=0`) the same operations run **headless**. They're properties of the engine, not the format, so they're
 > not repeated per row.
 
 ## Word processing — Writer
