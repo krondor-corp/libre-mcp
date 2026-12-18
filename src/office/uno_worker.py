@@ -81,12 +81,15 @@ _SHAPES = {
 
 
 def _color(value):
-    """Accept '#RRGGBB' (or an int) and return an int RGB."""
+    """Accept '#RRGGBB', 'auto'/'automatic' (-1), or an int, and return an int RGB."""
     if value is None:
         return None
     if isinstance(value, int):
         return value
-    return int(str(value).lstrip("#"), 16)
+    s = str(value).strip().lower()
+    if s in ("auto", "automatic"):
+        return -1
+    return int(s.lstrip("#"), 16)
 
 
 def _cm(value):
@@ -433,10 +436,11 @@ class Worker:
             from com.sun.star.awt.FontWeight import BOLD, NORMAL
 
             rng.CharWeight = BOLD if args["bold"] else NORMAL
-        if args.get("italic"):
+        if args.get("italic") is not None:
             from com.sun.star.awt.FontSlant import ITALIC
+            from com.sun.star.awt.FontSlant import NONE as SLANT_NONE
 
-            rng.CharPosture = ITALIC
+            rng.CharPosture = ITALIC if args["italic"] else SLANT_NONE
         if args.get("color") is not None:
             rng.CharColor = _color(args["color"])
         if args.get("size"):

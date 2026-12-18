@@ -3,7 +3,6 @@
 from mcp.server.fastmcp import FastMCP
 
 from src.office.session import get_session
-from src.tools._defaults import INK
 
 
 def register(mcp: FastMCP) -> None:
@@ -54,18 +53,20 @@ def register(mcp: FastMCP) -> None:
         range: str,
         sheet: str | int | None = None,
         bold: bool | None = None,
-        italic: bool = False,
-        color: str = INK,
+        italic: bool | None = None,
+        color: str | None = None,
         fill: str | None = None,
         size: float | None = None,
         font: str | None = None,
         align: str | None = None,
         number_format: str | None = None,
     ) -> dict:
-        """Format a cell range (e.g. "A1:E1"). bold/italic, text `color`, cell
-        `fill`, `size` (pt), `font`, `align` (left|center|right), and
-        `number_format` (a Calc format code, e.g. "$#,##0", "0.0%",
-        "$#,##0;[RED]($#,##0)"). Only the args you pass are applied.
+        """Format a cell range (e.g. "A1:E1"). bold/italic, text `color`
+        (hex "#RRGGBB" or "auto" to reset to automatic font colour), cell
+        `fill` (hex or "auto" to clear), `size` (pt), `font`, `align`
+        (left|center|right), and `number_format` (a Calc format code, e.g.
+        "$#,##0", "0.0%", "$#,##0;[RED]($#,##0)"). Only the args you pass are
+        applied.
         """
         return await get_session().call(
             "style_cells",
