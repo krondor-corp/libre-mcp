@@ -12,7 +12,9 @@ Run:  <bundled-python> uno_worker.py --url "uno:socket,host=127.0.0.1,port=2002;
 """
 
 import argparse
+import datetime
 import json
+import os
 import sys
 import time
 
@@ -81,17 +83,65 @@ _SHAPES = {
 
 
 def _color(value):
-    """Accept '#RRGGBB' (or an int) and return an int RGB."""
+    """Accept '#RRGGBB', 'auto'/'automatic' (-1), or an int, and return an int RGB."""
     if value is None:
         return None
     if isinstance(value, int):
         return value
-    return int(str(value).lstrip("#"), 16)
+    s = str(value).strip().lower()
+    if s in ("auto", "automatic"):
+        return -1
+    return int(s.lstrip("#"), 16)
 
 
 def _cm(value):
     """Centimetres -> 1/100 mm (UNO's metric unit)."""
     return int(float(value) * 1000)
+
+
+def _col_index(col) -> int:
+    """Convert a column letter ('A', 'AA') or 0-based int to a 0-based index."""
+    if isinstance(col, int):
+        if col < 0:
+            raise ValueError(f"column index must be >= 0: {col}")
+        return col
+    s = str(col).strip().upper()
+    if not s or not s.isalpha():
+        raise ValueError(f"invalid column: {col!r}")
+    idx = 0
+    for ch in s:
+        idx = idx * 26 + (ord(ch) - ord("A") + 1)
+    return idx - 1
+
+
+def _null_date(doc) -> datetime.date:
+    try:
+        nd = doc.NullDate
+        return datetime.date(nd.Year, nd.Month, nd.Day)
+    except Exception:
+        return datetime.date(1899, 12, 30)
+
+
+def _date_serial(value: str, null_date: datetime.date) -> tuple[float, str]:
+    """Parse an ISO date or datetime string into (Calc serial, default format)."""
+    s = str(value).strip()
+    if "T" in s or " " in s:
+        dt = datetime.datetime.fromisoformat(s[:-1] if s.endswith("Z") else s)
+        if dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
+        base = datetime.datetime(null_date.year, null_date.month, null_date.day)
+        delta = dt - base
+        serial = delta.days + (delta.seconds + delta.microseconds / 1e6) / 86400.0
+        return serial, "YYYY-MM-DD HH:MM:SS"
+    d = datetime.date.fromisoformat(s)
+    return float((d - null_date).days), "YYYY-MM-DD"
+
+
+def _time_serial(value: str) -> tuple[float, str]:
+    """Parse an ISO time string ('HH:MM' or 'HH:MM:SS') into (Calc serial, default format)."""
+    t = datetime.time.fromisoformat(str(value).strip())
+    serial = (t.hour * 3600 + t.minute * 60 + t.second + t.microsecond / 1e6) / 86400.0
+    return serial, "HH:MM:SS"
 
 
 # Worker-internal default colors. Tool-facing defaults live in
@@ -286,13 +336,27 @@ class Worker:
         self._track(doc, doc_id)
         return {"doc_id": doc_id, "kind": kind}
 
+    @staticmethod
+    def _lock_file(path: str) -> str:
+        return os.path.join(os.path.dirname(path), f".~lock.{os.path.basename(path)}#")
+
     def op_open_document(self, args):
         path = args["path"]
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"file not found: {path}")
+        lock = self._lock_file(path)
+        if os.path.exists(lock):
+            raise RuntimeError(
+                f"cannot open {path}: file is locked by another LibreOffice "
+                f"instance (lock file: {lock}). Close it there first."
+            )
         url = uno.systemPathToFileUrl(path)
         hidden = self._hidden(args)
         doc = self.desktop.loadComponentFromURL(
             url, "_blank", 0, (_prop("Hidden", hidden),)
         )
+        if doc is None:
+            raise RuntimeError(f"failed to open document: {path}")
         if not hidden:
             self._show(doc)
         doc_id = self._new_id()
@@ -378,11 +442,39 @@ class Worker:
     def op_set_cells(self, args):
         doc = self._doc(args["doc_id"])
         sheet = self._sheet(doc, args.get("sheet"))
+        null_date = None
         written = 0
         for entry in args["cells"]:
             cell = sheet.getCellRangeByName(entry["cell"]).getCellByPosition(0, 0)
-            if "formula" in entry and entry["formula"] is not None:
+            if entry.get("clear") or (
+                "value" in entry
+                and entry["value"] is None
+                and entry.get("formula") is None
+                and entry.get("date") is None
+                and entry.get("time") is None
+            ):
+                from com.sun.star.sheet.CellFlags import (
+                    DATETIME,
+                    FORMULA,
+                    STRING,
+                    VALUE,
+                )
+
+                cell.clearContents(VALUE | DATETIME | STRING | FORMULA)
+            elif "formula" in entry and entry["formula"] is not None:
                 cell.setFormula(entry["formula"])
+            elif "date" in entry and entry["date"] is not None:
+                if null_date is None:
+                    null_date = _null_date(doc)
+                serial, fmt = _date_serial(entry["date"], null_date)
+                cell.setValue(serial)
+                if getattr(cell, "NumberFormat", 0) == 0:
+                    cell.NumberFormat = self._number_format(doc, fmt)
+            elif "time" in entry and entry["time"] is not None:
+                serial, fmt = _time_serial(entry["time"])
+                cell.setValue(serial)
+                if getattr(cell, "NumberFormat", 0) == 0:
+                    cell.NumberFormat = self._number_format(doc, fmt)
             elif isinstance(entry.get("value"), (int, float)):
                 cell.setValue(float(entry["value"]))
             else:
@@ -407,6 +499,11 @@ class Worker:
         data = [list(row) for row in rng.getDataArray()]
         return {"values": data}
 
+    def op_list_sheets(self, args):
+        sheets = self._doc(args["doc_id"]).getSheets()
+        names = list(sheets.getElementNames())
+        return {"sheets": names, "count": len(names)}
+
     def op_add_sheet(self, args):
         doc = self._doc(args["doc_id"])
         sheets = doc.getSheets()
@@ -414,6 +511,23 @@ class Worker:
         index = args.get("index")
         sheets.insertNewByName(name, sheets.getCount() if index is None else int(index))
         return {"name": name, "count": sheets.getCount()}
+
+    def op_rename_sheet(self, args):
+        doc = self._doc(args["doc_id"])
+        s = self._sheet(doc, args["sheet"])
+        old_name = s.getName()
+        s.setName(args["name"])
+        return {"old_name": old_name, "name": s.getName()}
+
+    def op_delete_sheet(self, args):
+        doc = self._doc(args["doc_id"])
+        sheets = doc.getSheets()
+        if sheets.getCount() <= 1:
+            raise ValueError("cannot delete the only remaining sheet")
+        s = self._sheet(doc, args["sheet"])
+        name = s.getName()
+        sheets.removeByName(name)
+        return {"deleted": name, "count": sheets.getCount()}
 
     def _number_format(self, doc, fmt):
         from com.sun.star.lang import Locale
@@ -433,10 +547,11 @@ class Worker:
             from com.sun.star.awt.FontWeight import BOLD, NORMAL
 
             rng.CharWeight = BOLD if args["bold"] else NORMAL
-        if args.get("italic"):
+        if args.get("italic") is not None:
             from com.sun.star.awt.FontSlant import ITALIC
+            from com.sun.star.awt.FontSlant import NONE as SLANT_NONE
 
-            rng.CharPosture = ITALIC
+            rng.CharPosture = ITALIC if args["italic"] else SLANT_NONE
         if args.get("color") is not None:
             rng.CharColor = _color(args["color"])
         if args.get("size"):
@@ -453,21 +568,145 @@ class Worker:
             )
         if args.get("number_format"):
             rng.NumberFormat = self._number_format(doc, args["number_format"])
+        if args.get("wrap") is not None:
+            rng.IsTextWrapped = bool(args["wrap"])
         return {"ok": True}
 
     def op_set_column_width(self, args):
         doc = self._doc(args["doc_id"])
         cols = self._sheet(doc, args.get("sheet")).getColumns()
         width = _cm(args["width_cm"])
-        spec = str(args["columns"]).upper()
+        spec = str(args["columns"]).strip().upper()
         if ":" in spec:
-            a, b = spec.split(":")
-            start, end = ord(a) - 65, ord(b) - 65
+            a, b = spec.split(":", 1)
+            start, end = _col_index(a), _col_index(b)
         else:
-            start = end = ord(spec) - 65
+            start = end = _col_index(spec)
         for i in range(start, end + 1):
             cols.getByIndex(i).Width = width
         return {"ok": True}
+
+    def op_set_validation(self, args):
+        from com.sun.star.sheet.TableValidationVisibility import (
+            INVISIBLE,
+            UNSORTED,
+        )
+        from com.sun.star.sheet.ValidationAlertStyle import INFO, STOP, WARNING
+        from com.sun.star.sheet.ValidationType import ANY, LIST
+
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        rng = sheet.getCellRangeByName(args["range"])
+        val = rng.Validation
+        values = args.get("values")
+        if not values:
+            val.Type = ANY
+            val.ShowErrorMessage = False
+            val.setFormula1("")
+            rng.Validation = val
+            return {"ok": True, "cleared": True}
+
+        alert = str(args.get("alert", "stop")).strip().lower()
+        alert_styles = {
+            "stop": STOP,
+            "reject": STOP,
+            "warning": WARNING,
+            "warn": WARNING,
+            "info": INFO,
+        }
+        if alert != "none" and alert not in alert_styles:
+            raise ValueError(
+                f"unknown alert style: {alert} "
+                "(use stop/reject, warning/warn, info, or none)"
+            )
+
+        val.Type = LIST
+        formula = ";".join(f'"{str(v).replace(chr(34), chr(34) * 2)}"' for v in values)
+        val.setFormula1(formula)
+        val.ShowList = UNSORTED if args.get("show_dropdown", True) else INVISIBLE
+        val.IgnoreBlankCells = bool(args.get("allow_blank", True))
+        if alert == "none":
+            val.ShowErrorMessage = False
+        else:
+            val.ShowErrorMessage = True
+            val.ErrorAlertStyle = alert_styles[alert]
+            if args.get("error_title") is not None:
+                val.ErrorTitle = str(args["error_title"])
+            if args.get("error_message") is not None:
+                val.ErrorMessage = str(args["error_message"])
+        rng.Validation = val
+        return {"ok": True, "count": len(values)}
+
+    def op_insert_rows(self, args):
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        row = int(args["row"])
+        count = int(args.get("count", 1))
+        if row < 1:
+            raise ValueError(f"row must be >= 1: {row}")
+        if count < 1:
+            raise ValueError(f"count must be >= 1: {count}")
+        sheet.getRows().insertByIndex(row - 1, count)
+        return {"ok": True, "row": row, "count": count}
+
+    def op_delete_rows(self, args):
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        row = int(args["row"])
+        count = int(args.get("count", 1))
+        if row < 1:
+            raise ValueError(f"row must be >= 1: {row}")
+        if count < 1:
+            raise ValueError(f"count must be >= 1: {count}")
+        sheet.getRows().removeByIndex(row - 1, count)
+        return {"ok": True, "row": row, "count": count}
+
+    def op_insert_columns(self, args):
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        idx = _col_index(args["column"])
+        count = int(args.get("count", 1))
+        if count < 1:
+            raise ValueError(f"count must be >= 1: {count}")
+        sheet.getColumns().insertByIndex(idx, count)
+        return {"ok": True, "column": str(args["column"]).upper(), "count": count}
+
+    def op_delete_columns(self, args):
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        idx = _col_index(args["column"])
+        count = int(args.get("count", 1))
+        if count < 1:
+            raise ValueError(f"count must be >= 1: {count}")
+        sheet.getColumns().removeByIndex(idx, count)
+        return {"ok": True, "column": str(args["column"]).upper(), "count": count}
+
+    def op_freeze_panes(self, args):
+        doc = self._doc(args["doc_id"])
+        rows = int(args.get("rows", 0))
+        columns = int(args.get("columns", 0))
+        if rows < 0 or columns < 0:
+            raise ValueError("rows and columns must be >= 0")
+        controller = doc.getCurrentController()
+        if controller is None:
+            raise RuntimeError("document has no active controller to freeze panes")
+        target = self._sheet(doc, args.get("sheet"))
+        prev = None
+        try:
+            prev = controller.getActiveSheet()
+        except Exception:
+            pass
+        if prev is None or prev != target:
+            controller.setActiveSheet(target)
+        try:
+            controller.freezeAtPosition(columns, rows)
+        finally:
+            if prev is not None and prev != target:
+                try:
+                    controller.setActiveSheet(prev)
+                except Exception:
+                    pass
+        return {"ok": True, "rows": rows, "columns": columns}
 
     # impress
     def op_add_slide(self, args):
@@ -985,6 +1224,7 @@ _SAFE_OPS = {
     "document_info",
     "get_text",
     "read_cells",
+    "list_sheets",
     "list_slides",
     "read_slide",
     "close_document",

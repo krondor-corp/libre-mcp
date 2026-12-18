@@ -55,9 +55,28 @@ async def test_lists_tools_over_stdio():
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = await session.list_tools()
-            names = {t.name for t in tools.tools}
+            by_name = {t.name: t for t in tools.tools}
+            names = set(by_name)
     # a representative tool from each group must be registered
-    assert {"create_document", "insert_text", "set_cells", "add_slide"} <= names
+    assert {
+        "create_document",
+        "insert_text",
+        "set_cells",
+        "set_validation",
+        "list_sheets",
+        "rename_sheet",
+        "delete_sheet",
+        "insert_rows",
+        "delete_rows",
+        "insert_columns",
+        "delete_columns",
+        "freeze_panes",
+        "add_slide",
+    } <= names
+    # style_cells must not default color to a hardcoded ink hex
+    style_props = by_name["style_cells"].inputSchema["properties"]
+    assert style_props["color"].get("default") is None
+    assert "wrap" in style_props
 
 
 @requires_lo

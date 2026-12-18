@@ -97,8 +97,15 @@ typical flow is **create/open → edit → export** (e.g. build a deck and save 
 | `insert_table(doc_id, rows, header?, accent?)` | Table (accent header row) |
 | `insert_image(doc_id, path, width_cm?)` | Inline image |
 | `add_page_box(doc_id, x, y, w, h, text?, fill?, …)` | Page-anchored band / callout |
-| `set_cells(doc_id, cells, sheet?)` | Write Calc cells/formulas |
-| `read_cells(doc_id, range, sheet?)` | Read a Calc range |
+| `set_cells(doc_id, cells, sheet?)` | Write Calc values, dates, times, formulas, or clear cells |
+| `read_cells(doc_id, range, sheet?, formula?)` | Read a Calc range (values or formulas) |
+| `list_sheets(doc_id)` / `add_sheet(doc_id, name, index?)` | List or add Calc worksheets |
+| `rename_sheet(doc_id, sheet, name)` / `delete_sheet(doc_id, sheet)` | Rename or delete Calc worksheets |
+| `style_cells(doc_id, range, bold?, color?, fill?, number_format?, wrap?, …)` | Format a Calc range (only passed args are applied) |
+| `set_column_width(doc_id, columns, width_cm, sheet?)` | Set column widths (e.g. `"A"` or `"A:E"`) |
+| `set_validation(doc_id, range, values?, alert?, …)` | Set or clear dropdown list validation on a range |
+| `insert_rows` / `delete_rows` / `insert_columns` / `delete_columns` | Insert or delete Calc rows/columns |
+| `freeze_panes(doc_id, rows?, columns?, sheet?)` | Freeze (or unfreeze) header rows/columns |
 | `add_slide(doc_id, layout?)` | Append an Impress slide |
 | `set_slide_content(doc_id, index, title?, bullets?)` | Set a slide's title/bullets |
 | `list_slides(doc_id)` / `delete_slide(doc_id, index)` | Inspect / remove slides |
