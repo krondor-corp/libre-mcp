@@ -12,7 +12,9 @@ Run:  <bundled-python> uno_worker.py --url "uno:socket,host=127.0.0.1,port=2002;
 """
 
 import argparse
+import datetime
 import json
+import os
 import sys
 import time
 
@@ -110,6 +112,36 @@ def _col_index(col) -> int:
     for ch in s:
         idx = idx * 26 + (ord(ch) - ord("A") + 1)
     return idx - 1
+
+
+def _null_date(doc) -> datetime.date:
+    try:
+        nd = doc.NullDate
+        return datetime.date(nd.Year, nd.Month, nd.Day)
+    except Exception:
+        return datetime.date(1899, 12, 30)
+
+
+def _date_serial(value: str, null_date: datetime.date) -> tuple[float, str]:
+    """Parse an ISO date or datetime string into (Calc serial, default format)."""
+    s = str(value).strip()
+    if "T" in s or " " in s:
+        dt = datetime.datetime.fromisoformat(s[:-1] if s.endswith("Z") else s)
+        if dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
+        base = datetime.datetime(null_date.year, null_date.month, null_date.day)
+        delta = dt - base
+        serial = delta.days + (delta.seconds + delta.microseconds / 1e6) / 86400.0
+        return serial, "YYYY-MM-DD HH:MM:SS"
+    d = datetime.date.fromisoformat(s)
+    return float((d - null_date).days), "YYYY-MM-DD"
+
+
+def _time_serial(value: str) -> tuple[float, str]:
+    """Parse an ISO time string ('HH:MM' or 'HH:MM:SS') into (Calc serial, default format)."""
+    t = datetime.time.fromisoformat(str(value).strip())
+    serial = (t.hour * 3600 + t.minute * 60 + t.second + t.microsecond / 1e6) / 86400.0
+    return serial, "HH:MM:SS"
 
 
 # Worker-internal default colors. Tool-facing defaults live in
@@ -304,13 +336,27 @@ class Worker:
         self._track(doc, doc_id)
         return {"doc_id": doc_id, "kind": kind}
 
+    @staticmethod
+    def _lock_file(path: str) -> str:
+        return os.path.join(os.path.dirname(path), f".~lock.{os.path.basename(path)}#")
+
     def op_open_document(self, args):
         path = args["path"]
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"file not found: {path}")
+        lock = self._lock_file(path)
+        if os.path.exists(lock):
+            raise RuntimeError(
+                f"cannot open {path}: file is locked by another LibreOffice "
+                f"instance (lock file: {lock}). Close it there first."
+            )
         url = uno.systemPathToFileUrl(path)
         hidden = self._hidden(args)
         doc = self.desktop.loadComponentFromURL(
             url, "_blank", 0, (_prop("Hidden", hidden),)
         )
+        if doc is None:
+            raise RuntimeError(f"failed to open document: {path}")
         if not hidden:
             self._show(doc)
         doc_id = self._new_id()
@@ -396,11 +442,39 @@ class Worker:
     def op_set_cells(self, args):
         doc = self._doc(args["doc_id"])
         sheet = self._sheet(doc, args.get("sheet"))
+        null_date = None
         written = 0
         for entry in args["cells"]:
             cell = sheet.getCellRangeByName(entry["cell"]).getCellByPosition(0, 0)
-            if "formula" in entry and entry["formula"] is not None:
+            if entry.get("clear") or (
+                "value" in entry
+                and entry["value"] is None
+                and entry.get("formula") is None
+                and entry.get("date") is None
+                and entry.get("time") is None
+            ):
+                from com.sun.star.sheet.CellFlags import (
+                    DATETIME,
+                    FORMULA,
+                    STRING,
+                    VALUE,
+                )
+
+                cell.clearContents(VALUE | DATETIME | STRING | FORMULA)
+            elif "formula" in entry and entry["formula"] is not None:
                 cell.setFormula(entry["formula"])
+            elif "date" in entry and entry["date"] is not None:
+                if null_date is None:
+                    null_date = _null_date(doc)
+                serial, fmt = _date_serial(entry["date"], null_date)
+                cell.setValue(serial)
+                if getattr(cell, "NumberFormat", 0) == 0:
+                    cell.NumberFormat = self._number_format(doc, fmt)
+            elif "time" in entry and entry["time"] is not None:
+                serial, fmt = _time_serial(entry["time"])
+                cell.setValue(serial)
+                if getattr(cell, "NumberFormat", 0) == 0:
+                    cell.NumberFormat = self._number_format(doc, fmt)
             elif isinstance(entry.get("value"), (int, float)):
                 cell.setValue(float(entry["value"]))
             else:

@@ -12,11 +12,21 @@ def register(mcp: FastMCP) -> None:
     ) -> dict:
         """Write cells in a Calc document. Returns {written}.
 
-        cells is a list of {cell, value?|formula?} entries, e.g.
-          [{"cell": "A1", "value": 21}, {"cell": "A2", "formula": "=A1*2"}]
-        A "value" that is a number is written numerically; otherwise as text. A
-        "formula" (starting with =) is evaluated by Calc. sheet selects the
-        target sheet by name or 0-based index (defaults to the first sheet).
+        cells is a list of {cell, value?|formula?|date?|time?|clear?} entries, e.g.
+          [{"cell": "A1", "value": 21},
+           {"cell": "A2", "formula": "=A1*2"},
+           {"cell": "A3", "date": "2026-12-18"},
+           {"cell": "A4", "time": "14:30:00"},
+           {"cell": "A5", "value": null}]
+        A numeric "value" is written as a number; a string "value" as text;
+        "value": null (or "clear": true) clears the cell while keeping its
+        formatting. "date" accepts ISO dates ("YYYY-MM-DD") or datetimes
+        ("YYYY-MM-DDTHH:MM:SS"), and "time" accepts ISO times ("HH:MM[:SS]");
+        each writes a Calc serial value and applies a default ISO format if the
+        cell is unformatted. A "formula" (starting with =) is evaluated by Calc
+        — for hyperlinks, use a formula like
+        '=HYPERLINK("https://example.com";"Example")'. sheet selects the target
+        sheet by name or 0-based index (defaults to the first sheet).
         """
         return await get_session().call(
             "set_cells", doc_id=doc_id, cells=cells, sheet=sheet
