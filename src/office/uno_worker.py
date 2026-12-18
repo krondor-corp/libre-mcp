@@ -410,6 +410,11 @@ class Worker:
         data = [list(row) for row in rng.getDataArray()]
         return {"values": data}
 
+    def op_list_sheets(self, args):
+        sheets = self._doc(args["doc_id"]).getSheets()
+        names = list(sheets.getElementNames())
+        return {"sheets": names, "count": len(names)}
+
     def op_add_sheet(self, args):
         doc = self._doc(args["doc_id"])
         sheets = doc.getSheets()
@@ -417,6 +422,23 @@ class Worker:
         index = args.get("index")
         sheets.insertNewByName(name, sheets.getCount() if index is None else int(index))
         return {"name": name, "count": sheets.getCount()}
+
+    def op_rename_sheet(self, args):
+        doc = self._doc(args["doc_id"])
+        s = self._sheet(doc, args["sheet"])
+        old_name = s.getName()
+        s.setName(args["name"])
+        return {"old_name": old_name, "name": s.getName()}
+
+    def op_delete_sheet(self, args):
+        doc = self._doc(args["doc_id"])
+        sheets = doc.getSheets()
+        if sheets.getCount() <= 1:
+            raise ValueError("cannot delete the only remaining sheet")
+        s = self._sheet(doc, args["sheet"])
+        name = s.getName()
+        sheets.removeByName(name)
+        return {"deleted": name, "count": sheets.getCount()}
 
     def _number_format(self, doc, fmt):
         from com.sun.star.lang import Locale
@@ -1040,6 +1062,7 @@ _SAFE_OPS = {
     "document_info",
     "get_text",
     "read_cells",
+    "list_sheets",
     "list_slides",
     "read_slide",
     "close_document",

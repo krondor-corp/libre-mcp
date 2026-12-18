@@ -41,11 +41,35 @@ def register(mcp: FastMCP) -> None:
         )
 
     @mcp.tool()
+    async def list_sheets(doc_id: str) -> dict:
+        """List worksheet names in a Calc document as {sheets: [...], count}."""
+        return await get_session().call("list_sheets", doc_id=doc_id)
+
+    @mcp.tool()
     async def add_sheet(doc_id: str, name: str, index: int | None = None) -> dict:
         """Add a worksheet by name (appended, or at `index`). Returns {name, count}."""
         return await get_session().call(
             "add_sheet", doc_id=doc_id, name=name, index=index
         )
+
+    @mcp.tool()
+    async def rename_sheet(doc_id: str, sheet: str | int, name: str) -> dict:
+        """Rename a worksheet (selected by current name or 0-based index).
+
+        Returns {old_name, name}. Useful for renaming the default "Sheet1" on a
+        new Calc document.
+        """
+        return await get_session().call(
+            "rename_sheet", doc_id=doc_id, sheet=sheet, name=name
+        )
+
+    @mcp.tool()
+    async def delete_sheet(doc_id: str, sheet: str | int) -> dict:
+        """Delete a worksheet by name or 0-based index. Returns {deleted, count}.
+
+        Refuses to delete the only remaining sheet.
+        """
+        return await get_session().call("delete_sheet", doc_id=doc_id, sheet=sheet)
 
     @mcp.tool()
     async def style_cells(
