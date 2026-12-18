@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## [0.3.1] - 2026-12-18
+
+### Bug Fixes
+
+- Style_cells color default, dropdowns, sheets, rows/cols, and lock errors (KRO-372) (#43)
+
+### Ci
+
+- Build the macOS release on macos-latest (macos-14 runner retired) (#41)
+
 ## [0.3.0] - 2026-12-09
 
 ### Bug Fixes
