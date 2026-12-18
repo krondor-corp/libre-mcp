@@ -84,13 +84,14 @@ def register(mcp: FastMCP) -> None:
         font: str | None = None,
         align: str | None = None,
         number_format: str | None = None,
+        wrap: bool | None = None,
     ) -> dict:
         """Format a cell range (e.g. "A1:E1"). bold/italic, text `color`
         (hex "#RRGGBB" or "auto" to reset to automatic font colour), cell
         `fill` (hex or "auto" to clear), `size` (pt), `font`, `align`
-        (left|center|right), and `number_format` (a Calc format code, e.g.
-        "$#,##0", "0.0%", "$#,##0;[RED]($#,##0)"). Only the args you pass are
-        applied.
+        (left|center|right), `number_format` (a Calc format code, e.g.
+        "$#,##0", "0.0%", "$#,##0;[RED]($#,##0)"), and `wrap` (text wrapping).
+        Only the args you pass are applied.
         """
         return await get_session().call(
             "style_cells",
@@ -105,6 +106,7 @@ def register(mcp: FastMCP) -> None:
             font=font,
             align=align,
             number_format=number_format,
+            wrap=wrap,
         )
 
     @mcp.tool()
@@ -153,4 +155,71 @@ def register(mcp: FastMCP) -> None:
             alert=alert,
             error_title=error_title,
             error_message=error_message,
+        )
+
+    @mcp.tool()
+    async def insert_rows(
+        doc_id: str, row: int, count: int = 1, sheet: str | int | None = None
+    ) -> dict:
+        """Insert `count` blank rows before 1-based `row` (shifting existing
+        rows down and preserving formats/validation).
+        """
+        return await get_session().call(
+            "insert_rows", doc_id=doc_id, row=row, count=count, sheet=sheet
+        )
+
+    @mcp.tool()
+    async def delete_rows(
+        doc_id: str, row: int, count: int = 1, sheet: str | int | None = None
+    ) -> dict:
+        """Delete `count` rows starting at 1-based `row`."""
+        return await get_session().call(
+            "delete_rows", doc_id=doc_id, row=row, count=count, sheet=sheet
+        )
+
+    @mcp.tool()
+    async def insert_columns(
+        doc_id: str, column: str, count: int = 1, sheet: str | int | None = None
+    ) -> dict:
+        """Insert `count` blank columns before `column` (e.g. "B", "AA"),
+        shifting existing columns right and preserving formats/validation.
+        """
+        return await get_session().call(
+            "insert_columns",
+            doc_id=doc_id,
+            column=column,
+            count=count,
+            sheet=sheet,
+        )
+
+    @mcp.tool()
+    async def delete_columns(
+        doc_id: str, column: str, count: int = 1, sheet: str | int | None = None
+    ) -> dict:
+        """Delete `count` columns starting at `column` (e.g. "B", "AA")."""
+        return await get_session().call(
+            "delete_columns",
+            doc_id=doc_id,
+            column=column,
+            count=count,
+            sheet=sheet,
+        )
+
+    @mcp.tool()
+    async def freeze_panes(
+        doc_id: str,
+        rows: int = 0,
+        columns: int = 0,
+        sheet: str | int | None = None,
+    ) -> dict:
+        """Freeze the top `rows` rows and/or left `columns` columns on a sheet.
+
+        Pass rows=0, columns=0 to unfreeze.
+        """
+        return await get_session().call(
+            "freeze_panes",
+            doc_id=doc_id,
+            rows=rows,
+            columns=columns,
+            sheet=sheet,
         )

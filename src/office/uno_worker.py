@@ -97,6 +97,21 @@ def _cm(value):
     return int(float(value) * 1000)
 
 
+def _col_index(col) -> int:
+    """Convert a column letter ('A', 'AA') or 0-based int to a 0-based index."""
+    if isinstance(col, int):
+        if col < 0:
+            raise ValueError(f"column index must be >= 0: {col}")
+        return col
+    s = str(col).strip().upper()
+    if not s or not s.isalpha():
+        raise ValueError(f"invalid column: {col!r}")
+    idx = 0
+    for ch in s:
+        idx = idx * 26 + (ord(ch) - ord("A") + 1)
+    return idx - 1
+
+
 # Worker-internal default colors. Tool-facing defaults live in
 # src/tools/_defaults.py; these cover the few cases a tool doesn't expose.
 _TABLE_HEADER_TEXT = "#ffffff"
@@ -479,18 +494,20 @@ class Worker:
             )
         if args.get("number_format"):
             rng.NumberFormat = self._number_format(doc, args["number_format"])
+        if args.get("wrap") is not None:
+            rng.IsTextWrapped = bool(args["wrap"])
         return {"ok": True}
 
     def op_set_column_width(self, args):
         doc = self._doc(args["doc_id"])
         cols = self._sheet(doc, args.get("sheet")).getColumns()
         width = _cm(args["width_cm"])
-        spec = str(args["columns"]).upper()
+        spec = str(args["columns"]).strip().upper()
         if ":" in spec:
-            a, b = spec.split(":")
-            start, end = ord(a) - 65, ord(b) - 65
+            a, b = spec.split(":", 1)
+            start, end = _col_index(a), _col_index(b)
         else:
-            start = end = ord(spec) - 65
+            start = end = _col_index(spec)
         for i in range(start, end + 1):
             cols.getByIndex(i).Width = width
         return {"ok": True}
@@ -545,6 +562,77 @@ class Worker:
                 val.ErrorMessage = str(args["error_message"])
         rng.Validation = val
         return {"ok": True, "count": len(values)}
+
+    def op_insert_rows(self, args):
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        row = int(args["row"])
+        count = int(args.get("count", 1))
+        if row < 1:
+            raise ValueError(f"row must be >= 1: {row}")
+        if count < 1:
+            raise ValueError(f"count must be >= 1: {count}")
+        sheet.getRows().insertByIndex(row - 1, count)
+        return {"ok": True, "row": row, "count": count}
+
+    def op_delete_rows(self, args):
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        row = int(args["row"])
+        count = int(args.get("count", 1))
+        if row < 1:
+            raise ValueError(f"row must be >= 1: {row}")
+        if count < 1:
+            raise ValueError(f"count must be >= 1: {count}")
+        sheet.getRows().removeByIndex(row - 1, count)
+        return {"ok": True, "row": row, "count": count}
+
+    def op_insert_columns(self, args):
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        idx = _col_index(args["column"])
+        count = int(args.get("count", 1))
+        if count < 1:
+            raise ValueError(f"count must be >= 1: {count}")
+        sheet.getColumns().insertByIndex(idx, count)
+        return {"ok": True, "column": str(args["column"]).upper(), "count": count}
+
+    def op_delete_columns(self, args):
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        idx = _col_index(args["column"])
+        count = int(args.get("count", 1))
+        if count < 1:
+            raise ValueError(f"count must be >= 1: {count}")
+        sheet.getColumns().removeByIndex(idx, count)
+        return {"ok": True, "column": str(args["column"]).upper(), "count": count}
+
+    def op_freeze_panes(self, args):
+        doc = self._doc(args["doc_id"])
+        rows = int(args.get("rows", 0))
+        columns = int(args.get("columns", 0))
+        if rows < 0 or columns < 0:
+            raise ValueError("rows and columns must be >= 0")
+        controller = doc.getCurrentController()
+        if controller is None:
+            raise RuntimeError("document has no active controller to freeze panes")
+        target = self._sheet(doc, args.get("sheet"))
+        prev = None
+        try:
+            prev = controller.getActiveSheet()
+        except Exception:
+            pass
+        if prev is None or prev != target:
+            controller.setActiveSheet(target)
+        try:
+            controller.freezeAtPosition(columns, rows)
+        finally:
+            if prev is not None and prev != target:
+                try:
+                    controller.setActiveSheet(prev)
+                except Exception:
+                    pass
+        return {"ok": True, "rows": rows, "columns": columns}
 
     # impress
     def op_add_slide(self, args):
