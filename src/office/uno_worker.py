@@ -473,6 +473,57 @@ class Worker:
             cols.getByIndex(i).Width = width
         return {"ok": True}
 
+    def op_set_validation(self, args):
+        from com.sun.star.sheet.TableValidationVisibility import (
+            INVISIBLE,
+            UNSORTED,
+        )
+        from com.sun.star.sheet.ValidationAlertStyle import INFO, STOP, WARNING
+        from com.sun.star.sheet.ValidationType import ANY, LIST
+
+        doc = self._doc(args["doc_id"])
+        sheet = self._sheet(doc, args.get("sheet"))
+        rng = sheet.getCellRangeByName(args["range"])
+        val = rng.Validation
+        values = args.get("values")
+        if not values:
+            val.Type = ANY
+            val.ShowErrorMessage = False
+            val.setFormula1("")
+            rng.Validation = val
+            return {"ok": True, "cleared": True}
+
+        alert = str(args.get("alert", "stop")).strip().lower()
+        alert_styles = {
+            "stop": STOP,
+            "reject": STOP,
+            "warning": WARNING,
+            "warn": WARNING,
+            "info": INFO,
+        }
+        if alert != "none" and alert not in alert_styles:
+            raise ValueError(
+                f"unknown alert style: {alert} "
+                "(use stop/reject, warning/warn, info, or none)"
+            )
+
+        val.Type = LIST
+        formula = ";".join(f'"{str(v).replace(chr(34), chr(34) * 2)}"' for v in values)
+        val.setFormula1(formula)
+        val.ShowList = UNSORTED if args.get("show_dropdown", True) else INVISIBLE
+        val.IgnoreBlankCells = bool(args.get("allow_blank", True))
+        if alert == "none":
+            val.ShowErrorMessage = False
+        else:
+            val.ShowErrorMessage = True
+            val.ErrorAlertStyle = alert_styles[alert]
+            if args.get("error_title") is not None:
+                val.ErrorTitle = str(args["error_title"])
+            if args.get("error_message") is not None:
+                val.ErrorMessage = str(args["error_message"])
+        rng.Validation = val
+        return {"ok": True, "count": len(values)}
+
     # impress
     def op_add_slide(self, args):
         doc = self._doc(args["doc_id"])

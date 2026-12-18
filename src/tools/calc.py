@@ -95,3 +95,38 @@ def register(mcp: FastMCP) -> None:
             width_cm=width_cm,
             sheet=sheet,
         )
+
+    @mcp.tool()
+    async def set_validation(
+        doc_id: str,
+        range: str,
+        values: list[str] | None = None,
+        sheet: str | int | None = None,
+        allow_blank: bool = True,
+        show_dropdown: bool = True,
+        alert: str = "stop",
+        error_title: str | None = None,
+        error_message: str | None = None,
+    ) -> dict:
+        """Set or clear a dropdown list validation rule on a cell range.
+
+        Pass `values` (e.g. ["Open", "In Progress", "Done"]) to restrict the
+        range to those entries; omit `values` (or pass null/[]) to clear
+        validation. `allow_blank` permits empty cells (default true);
+        `show_dropdown` shows the in-cell list arrow (default true); `alert`
+        controls invalid input handling: "stop" (or "reject", default) rejects
+        other values, "warning" (or "warn") warns, "info" notifies, "none"
+        disables the error dialog.
+        """
+        return await get_session().call(
+            "set_validation",
+            doc_id=doc_id,
+            range=range,
+            values=values,
+            sheet=sheet,
+            allow_blank=allow_blank,
+            show_dropdown=show_dropdown,
+            alert=alert,
+            error_title=error_title,
+            error_message=error_message,
+        )
