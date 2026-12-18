@@ -23,11 +23,13 @@ jobs:
         include:
           - { runner: ubuntu-latest,    arch: x86_64,  os_name: linux }
           - { runner: ubuntu-24.04-arm, arch: aarch64, os_name: linux }
-          # Intel macOS (macos-13) runners are being retired and queue forever;
-          # Apple Silicon only. Intel-Mac users build from source (make install).
           # macos-latest (Apple Silicon) rather than a pinned image: pinned
           # macOS images get retired and then the job is cancelled outright.
           - { runner: macos-latest,     arch: aarch64, os_name: darwin }
+          # Intel macOS: macos-15-intel is the last x86_64 image GitHub hosts
+          # (there is no floating Intel label). When it is retired, drop this
+          # entry and restore the Intel-Mac notice in install.sh.
+          - { runner: macos-15-intel,   arch: x86_64,  os_name: darwin }
 
     steps:
       - uses: actions/checkout@v4
