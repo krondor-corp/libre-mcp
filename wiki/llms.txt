@@ -40,8 +40,16 @@ in points, spacing/margins in cm, colors hex.
 - `add_page_box(doc_id, x, y, w, h, text?, fill?, color?, size?, bold?, align?, font?)` — a page-anchored band/callout; x/y/w/h are PERCENT of the PAGE; give it a `fill` (transparent frames aren't reliable across builds)
 
 Calc
-- `set_cells(doc_id, cells, sheet?)` — `cells`: `[{cell, value?|formula?}]`; a `formula` starts with `=`
-- `read_cells(doc_id, range, sheet?)` → `{values: [[...]]}`
+- `set_cells(doc_id, cells, sheet?)` — `cells`: `[{cell, value?|formula?|date?|time?|clear?}]`; a `formula` starts with `=` (use `=HYPERLINK("url";"label")` for hyperlinks); `date` accepts ISO dates/datetimes, `time` accepts `HH:MM[:SS]`; `value: null` or `clear: true` clears the cell
+- `read_cells(doc_id, range, sheet?, formula?)` → `{values: [[...]]}` (set `formula: true` for underlying formulas)
+- `list_sheets(doc_id)` → `{sheets, count}` · `add_sheet(doc_id, name, index?)` → `{name, count}`
+- `rename_sheet(doc_id, sheet, name)` → `{old_name, name}` · `delete_sheet(doc_id, sheet)` → `{deleted, count}`
+- `style_cells(doc_id, range, sheet?, bold?, italic?, color?, fill?, size?, font?, align?, number_format?, wrap?)` — only passed args are applied; `color: "auto"` resets to automatic font colour
+- `set_column_width(doc_id, columns, width_cm, sheet?)` — e.g. `"A"` or `"A:E"`
+- `set_validation(doc_id, range, values?, sheet?, allow_blank?, show_dropdown?, alert?, error_title?, error_message?)` — dropdown list from `values` (`alert`: `stop`|`reject`|`warning`|`warn`|`info`|`none`); omit `values` to clear
+- `insert_rows(doc_id, row, count?, sheet?)` / `delete_rows(doc_id, row, count?, sheet?)` — 1-based `row`
+- `insert_columns(doc_id, column, count?, sheet?)` / `delete_columns(doc_id, column, count?, sheet?)` — e.g. `"B"`, `"AA"`
+- `freeze_panes(doc_id, rows?, columns?, sheet?)` — freeze top rows / left columns (`0, 0` unfreezes)
 
 Impress — basic
 - `add_slide(doc_id, layout?)` — a new deck already has slide `0` → `{index, count}`
@@ -144,9 +152,10 @@ shapes and export, or render it and `insert_image` it into the document.
 
 ## Notes
 
-- Cells: a numeric `value` is written as a number, a string `value` as text, a
-  `formula` (starting `=`) is evaluated by Calc. `sheet` selects by name or
-  0-based index.
+- Cells: a numeric `value` is written as a number, a string `value` as text,
+  `value: null` or `clear: true` clears a cell, `date` / `time` write ISO dates
+  or times as Calc serial values, and a `formula` (starting `=`) is evaluated by
+  Calc. `sheet` selects by name or 0-based index.
 - To revise an existing file, `open_document` it, edit, then `save_document`.
 
 ## Live editing & concurrency

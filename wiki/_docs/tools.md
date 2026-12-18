@@ -31,7 +31,19 @@ open until closed.
 | `insert_image` | `doc_id`, `path`, `width_cm?` | `{ok}` |
 | `add_page_box` | `doc_id`, `x`, `y`, `w`, `h`, `text?`, `fill?`, `color?`, `size?`, `bold?`, `align?`, `font?`, `pad?` | `{ok}` |
 | `set_cells` | `doc_id`, `cells`, `sheet?` | `{written}` |
-| `read_cells` | `doc_id`, `range`, `sheet?` | `{values}` |
+| `read_cells` | `doc_id`, `range`, `sheet?`, `formula?` | `{values}` |
+| `list_sheets` | `doc_id` | `{sheets, count}` |
+| `add_sheet` | `doc_id`, `name`, `index?` | `{name, count}` |
+| `rename_sheet` | `doc_id`, `sheet`, `name` | `{old_name, name}` |
+| `delete_sheet` | `doc_id`, `sheet` | `{deleted, count}` |
+| `style_cells` | `doc_id`, `range`, `sheet?`, `bold?`, `italic?`, `color?`, `fill?`, `size?`, `font?`, `align?`, `number_format?`, `wrap?` | `{ok}` |
+| `set_column_width` | `doc_id`, `columns`, `width_cm`, `sheet?` | `{ok}` |
+| `set_validation` | `doc_id`, `range`, `values?`, `sheet?`, `allow_blank?`, `show_dropdown?`, `alert?`, `error_title?`, `error_message?` | `{ok, count}` (or `{ok, cleared}`) |
+| `insert_rows` | `doc_id`, `row`, `count?`, `sheet?` | `{ok, row, count}` |
+| `delete_rows` | `doc_id`, `row`, `count?`, `sheet?` | `{ok, row, count}` |
+| `insert_columns` | `doc_id`, `column`, `count?`, `sheet?` | `{ok, column, count}` |
+| `delete_columns` | `doc_id`, `column`, `count?`, `sheet?` | `{ok, column, count}` |
+| `freeze_panes` | `doc_id`, `rows?`, `columns?`, `sheet?` | `{ok, rows, columns}` |
 | `add_slide` | `doc_id`, `layout?` | `{index, count}` |
 | `set_slide_content` | `doc_id`, `index`, `title?`, `bullets?` | `{index}` |
 | `list_slides` | `doc_id` | `{slides, count}` |
@@ -44,5 +56,7 @@ open until closed.
 | `add_image` | `doc_id`, `slide`, `path`, `x`, `y`, `w`, `h` | `{ok}` |
 
 Formats: `pdf`, `docx`, `odt`, `xlsx`, `ods`, `csv`, `html`, `txt`, `pptx`, `odp`
-(inferred from the path extension). `cells` is a list of `{cell, value?|formula?}`
-— a `formula` starts with `=` and is evaluated by Calc.
+(inferred from the path extension). `cells` is a list of
+`{cell, value?|formula?|date?|time?|clear?}` — a `formula` starts with `=` and
+is evaluated by Calc (use `=HYPERLINK("url";"label")` for links); `value: null`
+or `clear: true` clears a cell while preserving formatting.
